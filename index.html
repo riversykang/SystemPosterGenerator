@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>System Poster Generator</title>
+    <style>
+      :root {
+        --grid-line-width: 1pt;
+        --grid-margin: 15pt;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background-color: #000000;
+        font-family: Helvetica, Arial, sans-serif;
+      }
+
+      .title {
+        position: fixed;
+        top: 24px;
+        left: 24px;
+        color: #ffffff;
+        font-size: 40pt;
+        letter-spacing: -0.02em;
+        z-index: 10;
+      }
+
+      .control-button {
+        position: fixed;
+        left: 24px;
+        background-color: transparent;
+        color: #00ffee;
+        border: 1px solid #00ffee;
+        padding: 8px 14px;
+        font-size: 14px;
+        font-family: inherit;
+        letter-spacing: 0.08em;
+        cursor: pointer;
+        text-transform: uppercase;
+        transition: background-color 0.2s ease, color 0.2s ease;
+        z-index: 10;
+      }
+
+      .control-button.active {
+        background-color: #00ffee;
+        color: #000000;
+      }
+
+      .grid-button {
+        top: 110px;
+      }
+
+      .title-button {
+        top: 152px;
+      }
+
+      .grid-visibility-toggle {
+        position: fixed;
+        top: 24px;
+        right: 24px;
+        background-color: transparent;
+        color: #00ffee;
+        border: 1px solid #00ffee;
+        padding: 8px 16px;
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        cursor: pointer;
+        text-transform: uppercase;
+        transition: background-color 0.2s ease, color 0.2s ease;
+        z-index: 10;
+      }
+
+      .grid-visibility-toggle.active {
+        background-color: #00ffee;
+        color: #000000;
+      }
+
+      .safe-area {
+        position: fixed;
+        top: 100pt;
+        right: 100pt;
+        bottom: 100pt;
+        left: 100pt;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .canvas-stage {
+        flex: 1;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .poster-canvas {
+        position: relative;
+        background-color: #ffffff;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+        transform-style: preserve-3d;
+        transform-origin: center center;
+        transition: width 0.2s ease, height 0.2s ease, transform 0.15s ease-out;
+      }
+
+      .grid-overlay {
+        position: absolute;
+        top: var(--grid-margin);
+        right: var(--grid-margin);
+        bottom: var(--grid-margin);
+        left: var(--grid-margin);
+        border: var(--grid-line-width) solid #00ffee;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+
+      .poster-canvas.show-grid .grid-overlay {
+        opacity: 1;
+      }
+
+      .poster-canvas.grid-hidden .grid-overlay {
+        opacity: 0;
+      }
+
+      .poster-canvas.grid-hidden .grid-line {
+        opacity: 0;
+      }
+
+      .grid-line {
+        position: absolute;
+        background-color: #00ffee;
+        pointer-events: none;
+      }
+
+      .grid-line.vertical {
+        top: 0;
+        bottom: 0;
+        width: var(--grid-line-width);
+      }
+
+      .grid-line.horizontal {
+        left: 0;
+        right: 0;
+        height: var(--grid-line-width);
+      }
+
+      .title-overlay {
+        position: absolute;
+        top: var(--grid-margin);
+        right: var(--grid-margin);
+        bottom: var(--grid-margin);
+        left: var(--grid-margin);
+        pointer-events: none;
+      }
+
+      .title-overlay.active {
+        pointer-events: auto;
+      }
+
+      .title-highlight {
+        position: absolute;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+        text-align: center;
+        pointer-events: none;
+        transition: background-color 0.15s ease;
+        box-sizing: border-box;
+        border: 1px solid #ff0000;
+      }
+
+      .poster-canvas.grid-hidden .title-highlight {
+        border-color: transparent;
+      }
+
+      .title-highlight.visible {
+        display: flex;
+      }
+
+      .title-highlight.dragging {
+        background-color: rgba(255, 0, 0, 0.3);
+      }
+
+      .title-label {
+        color: #000000;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 0.2em;
+        width: 100%;
+        line-height: 1.2;
+      }
+
+      .title-label.stacked {
+        flex-direction: column;
+        gap: 0.15em;
+      }
+
+      .title-word {
+        display: inline-block;
+        white-space: nowrap;
+        text-align: center;
+        width: auto;
+      }
+
+      .title-label.stacked .title-word {
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="title">System Poster Generator</div>
+    <button class="control-button grid-button" id="gridToggle">
+      Grid Module
+    </button>
+    <button class="control-button title-button" id="titleTextToggle">
+      Title Text
+    </button>
+    <button
+      class="grid-visibility-toggle active"
+      id="gridVisibilityToggle"
+      aria-pressed="true"
+    >
+      Grid On
+    </button>
+    <main class="safe-area">
+      <div class="canvas-stage">
+        <div class="poster-canvas" id="posterCanvas">
+          <div class="grid-overlay" aria-hidden="true"></div>
+          <div class="title-overlay" id="titleOverlay" aria-hidden="true">
+            <div class="title-highlight" id="titleHighlight">
+              <span class="title-label" id="titleLabel">보이지 않는 도시들</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+    <script>
+      (function () {
+        const ratios = {
+          1: { width: 5, height: 5 },
+          2: { width: 1, height: 1.414 },
+          3: { width: 1.414, height: 1 },
+          4: { width: 16, height: 9 },
+          5: { width: 9, height: 16 },
+        };
+
+        const canvas = document.getElementById("posterCanvas");
+        const stage = document.querySelector(".canvas-stage");
+        const gridToggle = document.getElementById("gridToggle");
+        const titleTextToggle = document.getElementById("titleTextToggle");
+        const gridVisibilityToggle =
+          document.getElementById("gridVisibilityToggle");
+        const gridOverlay = document.querySelector(".grid-overlay");
+        const titleOverlay = document.getElementById("titleOverlay");
+        const titleHighlight = document.getElementById("titleHighlight");
+        const titleLabel = document.getElementById("titleLabel");
+        let activeRatioKey = "1";
+        let isGridEditable = false;
+        let isGridVisible = true;
+        let columnCount = 1;
+        let rowCount = 1;
+        const GRID_MAX_DIVISIONS = 16;
+        const PT_TO_PX = 96 / 72;
+        const GRID_GAP_PT = 8;
+        const GRID_GAP_PX = GRID_GAP_PT * PT_TO_PX;
+        const GRID_MARGIN_MIN = 2;
+        const GRID_MARGIN_MAX = 30;
+        const TITLE_TEXT = "보이지 않는 도시들";
+        const TITLE_WORDS = TITLE_TEXT.split(" ");
+        const TITLE_FONT_MIN = 10;
+        const TITLE_FONT_MAX = 100;
+        const TITLE_LINE_HEIGHT_DEFAULT = 1.2;
+        const LETTER_SPACING_DEFAULT = 0.02;
+        const LETTER_SPACING_STEP = 0.01;
+        const LETTER_SPACING_MIN = -0.05;
+        const LETTER_SPACING_MAX = 0.3;
+        const LINE_HEIGHT_STEP = 0.05;
+        const LINE_HEIGHT_MIN = 0.9;
+        const LINE_HEIGHT_MAX = 2.0;
+        const TITLE_FONT_WEIGHTS = [400, 500, 600, 700, 800, 900];
+        const PX_PER_PT = PT_TO_PX;
+        const PT_PER_PX = 1 / PX_PER_PT;
+        let gridMarginPt = 15;
+        let pendingGridFrame = null;
+        let gridMetrics = null;
+        let titleModeActive = false;
+        let isTitleSelecting = false;
+        let titleSelectionAnchor = null;
+        let titleSelection = null;
+        let activeTitlePointerId = null;
+        let titleFontAutoPt = 40;
+        let titleFontManualPt = null;
+        let titleLetterSpacing = LETTER_SPACING_DEFAULT;
+        let titleLineHeight = TITLE_LINE_HEIGHT_DEFAULT;
+        let lastTitleInnerSize = null;
+        let titleFontWeightIndex = 2;
+        const titleMeasure = createTitleMeasureElement();
+        renderTitleWords();
+        applyTitleSpacing();
+        applyTitleFontWeight();
+        applyTitleFontSize(titleFontAutoPt);
+        if (canvas) {
+          canvas.classList.add("show-grid");
+          canvas.classList.toggle("grid-hidden", !isGridVisible);
+        }
+
+        function sizeCanvas() {
+          if (!canvas || !stage) return;
+          const { width: stageWidth, height: stageHeight } =
+            stage.getBoundingClientRect();
+          const ratio = ratios[activeRatioKey];
+          const ratioValue = ratio.width / ratio.height;
+          let targetWidth = stageWidth;
+          let targetHeight = targetWidth / ratioValue;
+
+          if (targetHeight > stageHeight) {
+            targetHeight = stageHeight;
+            targetWidth = targetHeight * ratioValue;
+          }
+
+          canvas.style.width = `${targetWidth}px`;
+          canvas.style.height = `${targetHeight}px`;
+          renderGridGuides();
+        }
+
+        function setRatio(key) {
+          if (!ratios[key]) return;
+          activeRatioKey = key;
+          sizeCanvas();
+        }
+
+        window.addEventListener("resize", sizeCanvas);
+
+        document.addEventListener("keydown", (event) => {
+          if (ratios[event.key]) {
+            setRatio(event.key);
+            return;
+          }
+
+          if (titleModeActive) {
+            handleTitleAdjustmentKeys(event);
+            return;
+          }
+
+          if (!isGridEditable) return;
+
+          if (event.key === "ArrowRight") {
+            event.preventDefault();
+            updateColumns(columnCount + 1);
+          } else if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            updateColumns(columnCount - 1);
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            updateRows(rowCount + 1);
+          } else if (event.key === "ArrowDown") {
+            event.preventDefault();
+            updateRows(rowCount - 1);
+          }
+        });
+
+        function toggleGrid() {
+          if (titleModeActive) {
+            setTitleMode(false);
+          }
+          setGridEditable(!isGridEditable);
+        }
+
+        if (gridToggle) {
+          gridToggle.addEventListener("click", toggleGrid);
+        }
+
+        if (titleTextToggle) {
+          titleTextToggle.addEventListener("click", () =>
+            setTitleMode(!titleModeActive)
+          );
+        }
+
+        if (gridVisibilityToggle) {
+          gridVisibilityToggle.addEventListener("click", () =>
+            setGridVisibility(!isGridVisible)
+          );
+        }
+
+        function applyGridMargin() {
+          if (!canvas) return;
+          canvas.style.setProperty("--grid-margin", `${gridMarginPt}pt`);
+        }
+
+        function adjustGridMargin(delta) {
+          const nextValue = Math.min(
+            GRID_MARGIN_MAX,
+            Math.max(GRID_MARGIN_MIN, gridMarginPt + delta)
+          );
+          if (nextValue === gridMarginPt) return;
+          gridMarginPt = nextValue;
+          applyGridMargin();
+          renderGridGuides();
+        }
+
+        function updateColumns(nextValue) {
+          const newValue = Math.min(GRID_MAX_DIVISIONS, Math.max(1, nextValue));
+          if (newValue === columnCount) return;
+          columnCount = newValue;
+          renderGridGuides();
+        }
+
+        function updateRows(nextValue) {
+          const newValue = Math.min(GRID_MAX_DIVISIONS, Math.max(1, nextValue));
+          if (newValue === rowCount) return;
+          rowCount = newValue;
+          renderGridGuides();
+        }
+
+        function setGridEditable(nextActive) {
+          if (isGridEditable === nextActive) return;
+          isGridEditable = nextActive;
+          if (gridToggle) {
+            gridToggle.classList.toggle("active", isGridEditable);
+            gridToggle.setAttribute("aria-pressed", String(isGridEditable));
+          }
+          renderGridGuides();
+        }
+
+        function setGridVisibility(nextVisible) {
+          if (!canvas || isGridVisible === nextVisible) return;
+          isGridVisible = nextVisible;
+          canvas.classList.toggle("grid-hidden", !isGridVisible);
+          if (gridVisibilityToggle) {
+            gridVisibilityToggle.classList.toggle("active", isGridVisible);
+            gridVisibilityToggle.setAttribute(
+              "aria-pressed",
+              String(isGridVisible)
+            );
+            gridVisibilityToggle.textContent = isGridVisible
+              ? "Grid On"
+              : "Grid Off";
+          }
+          updateTitleOverlayState();
+        }
+
+        function setTitleMode(nextActive) {
+          if (titleModeActive === nextActive) return;
+          if (nextActive) {
+            titleModeActive = true;
+          } else {
+            titleModeActive = false;
+            finishTitleSelectionGesture();
+            titleSelectionAnchor = null;
+            titleFontManualPt = null;
+            applyTitleFontSize(titleFontAutoPt);
+          }
+
+          if (titleTextToggle) {
+            titleTextToggle.classList.toggle("active", titleModeActive);
+            titleTextToggle.setAttribute(
+              "aria-pressed",
+              String(titleModeActive)
+            );
+          }
+
+          updateTitleOverlayState();
+        }
+
+        function titleOverlayIsInteractive() {
+          return (
+            titleModeActive &&
+            isGridVisible &&
+            Boolean(gridMetrics) &&
+            Boolean(titleOverlay)
+          );
+        }
+
+        function clearTitleSelection() {
+          titleSelection = null;
+          titleSelectionAnchor = null;
+          titleFontManualPt = null;
+          hideTitleHighlight();
+        }
+
+        function hideTitleHighlight() {
+          if (titleHighlight) {
+            titleHighlight.classList.remove("visible");
+            titleHighlight.classList.remove("dragging");
+          }
+          lastTitleInnerSize = null;
+        }
+
+        function updateTitleOverlayState() {
+          if (!titleOverlay) return;
+          const interactive = titleOverlayIsInteractive();
+          titleOverlay.classList.toggle("active", interactive);
+          if (!interactive) {
+            finishTitleSelectionGesture();
+          }
+          updateTitleSelectionVisual();
+        }
+
+        function shouldDisplayTitleHighlight() {
+          return (
+            Boolean(titleHighlight) &&
+            Boolean(titleSelection) &&
+            Boolean(gridMetrics) &&
+            Boolean(gridMetrics.columns) &&
+            Boolean(gridMetrics.rows) &&
+            Boolean(titleOverlay)
+          );
+        }
+
+        function renderGridGuides() {
+          if (!gridOverlay || !canvas) return;
+          if (pendingGridFrame !== null) {
+            cancelAnimationFrame(pendingGridFrame);
+            pendingGridFrame = null;
+          }
+          gridOverlay.querySelectorAll(".grid-line").forEach((line) =>
+            line.remove()
+          );
+          gridMetrics = null;
+          updateTitleOverlayState();
+
+          pendingGridFrame = requestAnimationFrame(() => {
+            pendingGridFrame = null;
+            const overlayWidth = gridOverlay.clientWidth;
+            const overlayHeight = gridOverlay.clientHeight;
+            gridMetrics = computeGridMetrics(overlayWidth, overlayHeight);
+            updateTitleOverlayState();
+            if (!gridMetrics) {
+              return;
+            }
+            renderColumnLines(gridMetrics);
+            renderRowLines(gridMetrics);
+            updateTitleSelectionVisual();
+          });
+        }
+
+        function computeGridMetrics(overlayWidth, overlayHeight) {
+          if (columnCount < 1 || rowCount < 1) return null;
+          const totalColGap = (columnCount - 1) * GRID_GAP_PX;
+          const totalRowGap = (rowCount - 1) * GRID_GAP_PX;
+          const columnWidth = (overlayWidth - totalColGap) / columnCount;
+          const rowHeight = (overlayHeight - totalRowGap) / rowCount;
+          if (columnWidth <= 0 || rowHeight <= 0) return null;
+
+          const columns = [];
+          let currentX = 0;
+          for (let i = 0; i < columnCount; i++) {
+            columns.push({ start: currentX, size: columnWidth });
+            currentX += columnWidth;
+            if (i < columnCount - 1) {
+              currentX += GRID_GAP_PX;
+            }
+          }
+
+          const rows = [];
+          let currentY = 0;
+          for (let j = 0; j < rowCount; j++) {
+            rows.push({ start: currentY, size: rowHeight });
+            currentY += rowHeight;
+            if (j < rowCount - 1) {
+              currentY += GRID_GAP_PX;
+            }
+          }
+
+          return { columns, rows };
+        }
+
+        function renderColumnLines(metrics) {
+          if (!metrics || !metrics.columns || metrics.columns.length <= 1) return;
+          for (let i = 1; i < metrics.columns.length; i++) {
+            const prev = metrics.columns[i - 1];
+            const current = metrics.columns[i];
+            const leftLine = document.createElement("div");
+            leftLine.className = "grid-line vertical";
+            leftLine.style.left = `${prev.start + prev.size}px`;
+
+            const rightLine = document.createElement("div");
+            rightLine.className = "grid-line vertical";
+            rightLine.style.left = `${current.start}px`;
+
+            gridOverlay.appendChild(leftLine);
+            gridOverlay.appendChild(rightLine);
+          }
+        }
+
+        function renderRowLines(metrics) {
+          if (!metrics || !metrics.rows || metrics.rows.length <= 1) return;
+          for (let i = 1; i < metrics.rows.length; i++) {
+            const prev = metrics.rows[i - 1];
+            const current = metrics.rows[i];
+            const topLine = document.createElement("div");
+            topLine.className = "grid-line horizontal";
+            topLine.style.top = `${prev.start + prev.size}px`;
+
+            const bottomLine = document.createElement("div");
+            bottomLine.className = "grid-line horizontal";
+            bottomLine.style.top = `${current.start}px`;
+
+            gridOverlay.appendChild(topLine);
+            gridOverlay.appendChild(bottomLine);
+          }
+        }
+
+        function updateTitleSelectionVisual() {
+          if (!shouldDisplayTitleHighlight()) {
+            hideTitleHighlight();
+            return;
+          }
+
+          const { rowStart, rowEnd, colStart, colEnd } = titleSelection;
+          const rows = gridMetrics.rows;
+          const columns = gridMetrics.columns;
+          const rowStartIndex = Math.max(
+            0,
+            Math.min(rowStart, rows.length - 1)
+          );
+          const rowEndIndex = Math.max(0, Math.min(rowEnd, rows.length - 1));
+          const colStartIndex = Math.max(
+            0,
+            Math.min(colStart, columns.length - 1)
+          );
+          const colEndIndex = Math.max(0, Math.min(colEnd, columns.length - 1));
+          const topRow = rows[rowStartIndex];
+          const bottomRow = rows[rowEndIndex];
+          const leftCol = columns[colStartIndex];
+          const rightCol = columns[colEndIndex];
+
+          if (!topRow || !bottomRow || !leftCol || !rightCol) {
+            hideTitleHighlight();
+            return;
+          }
+
+          const top = topRow.start;
+          const bottom = bottomRow.start + bottomRow.size;
+          const left = leftCol.start;
+          const right = rightCol.start + rightCol.size;
+
+          titleHighlight.style.top = `${top}px`;
+          titleHighlight.style.left = `${left}px`;
+          titleHighlight.style.width = `${Math.max(0, right - left)}px`;
+          titleHighlight.style.height = `${Math.max(0, bottom - top)}px`;
+          titleHighlight.classList.add("visible");
+          titleHighlight.classList.toggle("dragging", isTitleSelecting);
+
+          const highlightStyles = window.getComputedStyle(titleHighlight);
+          const paddingX =
+            parseFloat(highlightStyles.paddingLeft || "0") +
+            parseFloat(highlightStyles.paddingRight || "0");
+          const paddingY =
+            parseFloat(highlightStyles.paddingTop || "0") +
+            parseFloat(highlightStyles.paddingBottom || "0");
+          const innerWidth = Math.max(0, right - left - paddingX);
+          const innerHeight = Math.max(0, bottom - top - paddingY);
+          updateTitleFontLayout(innerWidth, innerHeight);
+        }
+
+        function getCellFromPointer(event) {
+          if (!gridMetrics || !titleOverlay) return null;
+          const rect = titleOverlay.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return null;
+          let offsetX = event.clientX - rect.left;
+          let offsetY = event.clientY - rect.top;
+          offsetX = Math.max(0, Math.min(rect.width, offsetX));
+          offsetY = Math.max(0, Math.min(rect.height, offsetY));
+          const col = getIndexForOffset(offsetX, gridMetrics.columns);
+          const row = getIndexForOffset(offsetY, gridMetrics.rows);
+          if (col === null || row === null) return null;
+          return { col, row };
+        }
+
+        function getIndexForOffset(offset, segments) {
+          if (!segments || !segments.length) return null;
+          for (let i = 0; i < segments.length; i++) {
+            const start = segments[i].start;
+            const end = start + segments[i].size;
+            if (offset <= end) {
+              if (offset < start && i > 0) {
+                return i - 1;
+              }
+              return i;
+            }
+
+            if (i < segments.length - 1) {
+              const nextStart = segments[i + 1].start;
+              if (offset <= nextStart) {
+                return i + 1;
+              }
+            }
+          }
+          return segments.length - 1;
+        }
+
+        function setTitleSelection(targetCell) {
+          if (!targetCell) return;
+          const anchor = titleSelectionAnchor || targetCell;
+          const rowStart = Math.min(anchor.row, targetCell.row);
+          const rowEnd = Math.max(anchor.row, targetCell.row);
+          const colStart = Math.min(anchor.col, targetCell.col);
+          const colEnd = Math.max(anchor.col, targetCell.col);
+          titleSelection = { rowStart, rowEnd, colStart, colEnd };
+          updateTitleSelectionVisual();
+        }
+
+        function renderTitleWords() {
+          if (!titleLabel) return;
+          titleLabel.innerHTML = "";
+          TITLE_WORDS.forEach((word) => {
+            const span = document.createElement("span");
+            span.className = "title-word";
+            span.textContent = word;
+            titleLabel.appendChild(span);
+          });
+        }
+
+        function applyTitleSpacing() {
+          if (!titleLabel) return;
+          titleLabel.style.letterSpacing = `${titleLetterSpacing}em`;
+          titleLabel.style.lineHeight = titleLineHeight.toString();
+          if (titleMeasure) {
+            titleMeasure.style.letterSpacing = `${titleLetterSpacing}em`;
+            titleMeasure.style.lineHeight = titleLineHeight.toString();
+          }
+        }
+
+        function updateTitleFontLayout(innerWidth, innerHeight) {
+          if (!titleLabel || innerWidth <= 0 || innerHeight <= 0) return;
+          lastTitleInnerSize = { width: innerWidth, height: innerHeight };
+          const singleLineFont = computeSingleLineFont(innerWidth, innerHeight);
+          const aspectRatio = innerWidth / innerHeight;
+          const shouldStack =
+            aspectRatio < 1.2 ||
+            singleLineFont <= TITLE_FONT_MIN + 0.5 ||
+            !textFitsWidth(TITLE_TEXT, TITLE_FONT_MIN, innerWidth);
+          titleLabel.classList.toggle("stacked", shouldStack);
+          let calculated = shouldStack
+            ? computeStackedFont(innerWidth, innerHeight)
+            : singleLineFont;
+          if (!Number.isFinite(calculated)) {
+            calculated = TITLE_FONT_MIN;
+          }
+          titleFontAutoPt = clampFontPt(calculated);
+          if (titleFontManualPt !== null && titleFontManualPt > titleFontAutoPt) {
+            titleFontManualPt = titleFontAutoPt;
+          }
+          applyTitleSpacing();
+          const activeFont = titleFontManualPt ?? titleFontAutoPt;
+          applyTitleFontSize(activeFont);
+        }
+
+        function computeSingleLineFont(maxWidth, maxHeight) {
+          if (!titleMeasure) return TITLE_FONT_MIN;
+          const heightLimitPt =
+            (maxHeight / titleLineHeight) * PT_PER_PX;
+          let low = TITLE_FONT_MIN;
+          let high = Math.min(TITLE_FONT_MAX, heightLimitPt);
+          if (high < low) {
+            return clampFontPt(high);
+          }
+          let best = low;
+          while (low <= high) {
+            const mid = Math.floor((low + high) / 2);
+            if (textFitsWidth(TITLE_TEXT, mid, maxWidth)) {
+              best = mid;
+              low = mid + 1;
+            } else {
+              high = mid - 1;
+            }
+          }
+          return clampFontPt(Math.min(best, heightLimitPt));
+        }
+
+        function computeStackedFont(maxWidth, maxHeight) {
+          if (!titleMeasure) return TITLE_FONT_MIN;
+          const perLineHeight = maxHeight / TITLE_WORDS.length;
+          const heightLimitPt =
+            (perLineHeight / titleLineHeight) * PT_PER_PX;
+          let low = TITLE_FONT_MIN;
+          let high = Math.min(TITLE_FONT_MAX, heightLimitPt);
+          if (high < low) {
+            return clampFontPt(high);
+          }
+          let best = low;
+          while (low <= high) {
+            const mid = Math.floor((low + high) / 2);
+            if (stackedWordsFit(mid, maxWidth)) {
+              best = mid;
+              low = mid + 1;
+            } else {
+              high = mid - 1;
+            }
+          }
+          return clampFontPt(Math.min(best, heightLimitPt));
+        }
+
+        function textFitsWidth(text, fontPt, maxWidth) {
+          if (!titleMeasure) return true;
+          titleMeasure.style.fontSize = `${fontPt * PX_PER_PT}px`;
+          titleMeasure.style.lineHeight = titleLineHeight.toString();
+          titleMeasure.textContent = text;
+          return titleMeasure.offsetWidth <= maxWidth * 0.98;
+        }
+
+        function stackedWordsFit(fontPt, maxWidth) {
+          if (!titleMeasure) return true;
+          const limit = maxWidth * 0.98;
+          titleMeasure.style.fontSize = `${fontPt * PX_PER_PT}px`;
+          titleMeasure.style.lineHeight = titleLineHeight.toString();
+          return TITLE_WORDS.every((word) => {
+            titleMeasure.textContent = word;
+            return titleMeasure.offsetWidth <= limit;
+          });
+        }
+
+        function adjustTitleFontSize(deltaPt) {
+          if (!titleSelection) return;
+          const base = titleFontManualPt ?? titleFontAutoPt ?? TITLE_FONT_MIN;
+          const maxAllowable = Math.min(
+            TITLE_FONT_MAX,
+            titleFontAutoPt ?? TITLE_FONT_MAX
+          );
+          const minAllowable = TITLE_FONT_MIN;
+          const next = Math.max(
+            minAllowable,
+            Math.min(maxAllowable, base + deltaPt)
+          );
+          if (next === (titleFontManualPt ?? base)) return;
+          titleFontManualPt = next;
+          applyTitleFontSize(next);
+        }
+
+        function handleTitleAdjustmentKeys(event) {
+          if (!titleSelection) return;
+          let handled = false;
+          const multiplier = event.shiftKey ? 10 : 1;
+          if (event.key === " ") {
+            cycleTitleFontWeight();
+            handled = true;
+          } else if (event.key === "ArrowRight") {
+            adjustLetterSpacing(LETTER_SPACING_STEP, multiplier);
+            handled = true;
+          } else if (event.key === "ArrowLeft") {
+            adjustLetterSpacing(-LETTER_SPACING_STEP, multiplier);
+            handled = true;
+          } else if (event.key === "ArrowUp") {
+            adjustLineHeight(LINE_HEIGHT_STEP);
+            handled = true;
+          } else if (event.key === "ArrowDown") {
+            adjustLineHeight(-LINE_HEIGHT_STEP);
+            handled = true;
+          }
+          if (handled) {
+            event.preventDefault();
+          }
+        }
+
+        function adjustLetterSpacing(delta, multiplier = 1) {
+          const next = clampLetterSpacing(titleLetterSpacing + delta * multiplier);
+          if (next === titleLetterSpacing) return;
+          titleLetterSpacing = next;
+          applyTitleSpacing();
+          reapplyTitleLayout();
+        }
+
+        function adjustLineHeight(delta) {
+          const next = clampLineHeight(titleLineHeight + delta);
+          if (next === titleLineHeight) return;
+          titleLineHeight = next;
+          applyTitleSpacing();
+          reapplyTitleLayout();
+        }
+
+        function clampLetterSpacing(value) {
+          return Math.min(
+            LETTER_SPACING_MAX,
+            Math.max(LETTER_SPACING_MIN, value)
+          );
+        }
+
+        function clampLineHeight(value) {
+          return Math.min(LINE_HEIGHT_MAX, Math.max(LINE_HEIGHT_MIN, value));
+        }
+
+        function reapplyTitleLayout() {
+          if (!lastTitleInnerSize) return;
+          updateTitleFontLayout(
+            lastTitleInnerSize.width,
+            lastTitleInnerSize.height
+          );
+        }
+
+        function cycleTitleFontWeight() {
+          titleFontWeightIndex =
+            (titleFontWeightIndex + 1) % TITLE_FONT_WEIGHTS.length;
+          applyTitleFontWeight();
+        }
+
+        function applyTitleFontWeight() {
+          const weight =
+            TITLE_FONT_WEIGHTS[
+              Math.max(
+                0,
+                Math.min(
+                  TITLE_FONT_WEIGHTS.length - 1,
+                  titleFontWeightIndex
+                )
+              )
+            ];
+          if (titleLabel) {
+            titleLabel.style.fontWeight = weight.toString();
+          }
+          if (titleMeasure) {
+            titleMeasure.style.fontWeight = weight.toString();
+          }
+          reapplyTitleLayout();
+        }
+
+        function createTitleMeasureElement() {
+          const span = document.createElement("span");
+          span.style.position = "absolute";
+          span.style.left = "-9999px";
+          span.style.top = "-9999px";
+          span.style.visibility = "hidden";
+          span.style.display = "inline-block";
+          span.style.whiteSpace = "nowrap";
+          span.style.fontFamily = "Helvetica, Arial, sans-serif";
+          span.style.fontWeight =
+            TITLE_FONT_WEIGHTS[
+              Math.max(
+                0,
+                Math.min(
+                  TITLE_FONT_WEIGHTS.length - 1,
+                  titleFontWeightIndex
+                )
+              )
+            ];
+          span.style.letterSpacing = "0.02em";
+          document.body.appendChild(span);
+          return span;
+        }
+
+        function applyTitleFontSize(fontPt) {
+          if (!titleLabel) return;
+          const normalized = Number.isFinite(fontPt) ? fontPt : TITLE_FONT_MIN;
+          const clamped = clampFontPt(normalized);
+          titleLabel.style.fontSize = `${clamped * PX_PER_PT}px`;
+        }
+
+        function clampFontPt(value) {
+          return Math.min(TITLE_FONT_MAX, Math.max(TITLE_FONT_MIN, value));
+        }
+
+        function handleTitlePointerDown(event) {
+          if (!titleOverlayIsInteractive()) return;
+          if (event.button !== undefined && event.button !== 0) return;
+          const cell = getCellFromPointer(event);
+          if (!cell) return;
+          event.preventDefault();
+          isTitleSelecting = true;
+          activeTitlePointerId = event.pointerId;
+          titleSelectionAnchor = cell;
+          setTitleSelection(cell);
+          titleOverlay?.setPointerCapture?.(event.pointerId);
+          if (titleHighlight) {
+            titleHighlight.classList.add("dragging");
+          }
+        }
+
+        function handleTitlePointerMove(event) {
+          if (!isTitleSelecting || event.pointerId !== activeTitlePointerId) return;
+          const cell = getCellFromPointer(event);
+          if (!cell) return;
+          event.preventDefault();
+          setTitleSelection(cell);
+        }
+
+        function handleTitlePointerUp(event) {
+          if (event.pointerId !== activeTitlePointerId) return;
+          event.preventDefault();
+          finishTitleSelectionGesture();
+        }
+
+        function finishTitleSelectionGesture() {
+          if (titleOverlay && activeTitlePointerId !== null) {
+            titleOverlay.releasePointerCapture?.(activeTitlePointerId);
+          }
+          isTitleSelecting = false;
+          activeTitlePointerId = null;
+          if (titleHighlight) {
+            titleHighlight.classList.remove("dragging");
+          }
+        }
+
+        function updateTilt(normalizedX = 0, normalizedY = 0) {
+          if (!canvas) return;
+          const maxTilt = 7;
+          const rotateY = normalizedX * maxTilt;
+          const rotateX = -normalizedY * maxTilt;
+          canvas.style.transform = `perspective(1600px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+        }
+
+        function handlePointer(event) {
+          if (!stage) return;
+          const rect = stage.getBoundingClientRect();
+          const offsetX = (event.clientX - rect.left) / rect.width;
+          const offsetY = (event.clientY - rect.top) / rect.height;
+          const normalizedX = Math.min(Math.max((offsetX - 0.5) * 2, -1), 1);
+          const normalizedY = Math.min(Math.max((offsetY - 0.5) * 2, -1), 1);
+          updateTilt(normalizedX, normalizedY);
+        }
+
+        function resetTilt() {
+          updateTilt(0, 0);
+        }
+
+        stage.addEventListener("mousemove", handlePointer);
+        stage.addEventListener("mouseleave", resetTilt);
+
+        if (titleOverlay) {
+          titleOverlay.addEventListener("pointerdown", handleTitlePointerDown);
+          titleOverlay.addEventListener("pointermove", handleTitlePointerMove);
+          titleOverlay.addEventListener("pointerup", handleTitlePointerUp);
+          titleOverlay.addEventListener("pointercancel", handleTitlePointerUp);
+        }
+
+        function handleGridWheel(event) {
+          if (event.deltaY === 0) return;
+          if (titleModeActive) {
+            event.preventDefault();
+            adjustTitleFontSize(event.deltaY < 0 ? 1 : -1);
+          } else if (isGridEditable) {
+            event.preventDefault();
+            adjustGridMargin(event.deltaY < 0 ? 1 : -1);
+          }
+        }
+
+        stage.addEventListener("wheel", handleGridWheel, { passive: false });
+        if (titleOverlay) {
+          titleOverlay.addEventListener("wheel", handleGridWheel, {
+            passive: false,
+          });
+        }
+
+        // Initialize on load
+        sizeCanvas();
+        applyGridMargin();
+        resetTilt();
+      })();
+    </script>
+  </body>
+</html>
